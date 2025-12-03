@@ -10,13 +10,16 @@
             <div class="flex items-center gap-2"></div>
 
             <div class="flex items-center gap-2">
-                <div @click="downloadPdf" v-if="pdf" class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center">
-                    Comments 
+                <div @click="downloadPdf" v-if="pdf"
+                    class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center">
+                    Comments
                 </div>
-                <div @click="downloadPdf" v-if="pdf" class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center">
+                <div @click="downloadPdf" v-if="pdf"
+                    class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center">
                     Reject
                 </div>
-                <div class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center" v-if="pdf" >
+                <div class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center"
+                    v-if="pdf">
                     Approve
                 </div>
             </div>
@@ -52,9 +55,46 @@
             <!-- Main PDF viewer -->
             <div class="flex flex-col flex-1 p-5 overflow-auto relative">
 
-                <div class="flex-1 flex justify-center items-start bg-white rounded shadow p-5 overflow-auto ">
-                    <VuePDF :pdf="pdf" :page="page" @loaded="onPageLoaded" class="w-full" fit-parent :scale="1.0" :text-layer="true" :annotation-layer="true" />
+                <div class="flex-1 flex justify-center items-start bg-white rounded shadow p-5 overflow-auto relative"
+                    @click="onPdfClick">
+                    <VuePDF :pdf="pdf" :page="page" @loaded="onPageLoaded" class="w-full" fit-parent :scale="1.0"
+                        :text-layer="true" :annotation-layer="true" />
                 </div>
+
+                <!-- Thread Marker-->
+                    <div v-for="t in threads.filter(t => t.page === page)" :key="t.id"
+                        class="absolute w-5 h-5 bg-yellow-400 border border-yellow-600 rounded-full cursor-pointer"
+                        :style="{ top: t.y + 'px', left: t.x + 'px' }" @click.stop="toggleThread(t.id)">
+                    </div>
+
+                    <!-- Floating thread box -->
+                    <div v-for="t in threads.filter(t => t.page === page)" :key="'thread-' + t.id">
+
+                        <div v-if="activeThreadId === t.id"
+                            class="absolute bg-white shadow-xl rounded-lg p-3 w-64 border border-gray-200"
+                            :style="getThreadBoxPosition(t)">
+                            <div class="flex justify-between">
+                                <span class="font-semibold text-black">Comment Thread</span>
+                                <div class="text-lg text-red-600 cursor-pointer" @click="activeThreadId = null">✖</div>
+                            </div>
+
+                            <!-- Comments -->
+                            <div class="mt-3 max-h-48 overflow-y-auto space-y-2">
+                                <div v-for="c in t.comments" :key="c.id" class="bg-gray-100 p-2 rounded">
+                                    <p class="text-sm text-gray-800">{{ c.text }}</p>
+                                    <span class="text-xs text-gray-500">{{ c.time }}</span>
+                                </div>
+                            </div>
+
+                            <!-- Add Reply -->
+                            <div class="mt-3 flex">
+                                <input v-model="t.newReply" placeholder="Reply…" class="flex-1 border p-2 rounded-l text-black" />
+                                <button @click="addReply(t)" class="bg-amber-600 text-white px-3 rounded-r">
+                                    Send
+                                </button>
+                            </div>
+                        </div>
+                    </div>
 
                 <!-- Floating Pagination -->
                 <div class="absolute bottom-4 left-1/2 transform -translate-x-1/2 
@@ -87,17 +127,17 @@
 
                 <div class="flex justify-between items-center px-4 py-3  text-black ">
                     <h3 class="text-lg font-bold">Comments</h3>
-                    <div @click="showComments = !showComments"
-                        class="px-2 py-1  rounded text-xs text-black">
+                    <div @click="showComments = !showComments" class="px-2 py-1  rounded text-xs text-black">
                         {{ showComments ? '▶' : '◀' }}
-                </div>
+                    </div>
                 </div>
 
                 <div v-if="showComments" class="flex flex-col flex-1 p-4 text-white">
 
                     <div class="flex-1 overflow-y-auto space-y-3">
                         <div v-for="comment in comments" :key="comment.id"
-                            class="bg-gray-100 text-black rounded p-3 border-l-4 border-amber-600 cursor-pointer" @click="goToPage(comment.page)">
+                            class="bg-gray-100 text-black rounded p-3 border-l-4 border-amber-600 cursor-pointer"
+                            @click="goToPage(comment.page)">
 
                             <div class="flex justify-between text-xs mb-1">
                                 <span class="font-bold text-gray-700">{{ comment.author }}</span>
@@ -105,19 +145,19 @@
                             </div>
 
                             <p class="text-sm text-gray-800 text-left wrap-break-word whitespace-normal">{{ comment.text
-                                }}</p>
+                            }}</p>
                         </div>
                     </div>
 
-                    <div class="flex mt-3">
+                    <!-- <div class="flex mt-3">
                         <textarea v-model="newComment" placeholder="Add a comment..." rows="2"
                             class="w-3/4 p-2 border border-black rounded-2xl text-black resize-none"></textarea>
 
                         <div @click="addComment" :disabled="!newComment.trim()"
                             class="ml-2 w-1/4 bg-gray-700 text-white rounded-4xl disabled:opacity-50 flex justify-center items-center cursor-pointer">
                             ▶
-                    </div>
-                    </div>
+                        </div>
+                    </div> -->
                 </div>
             </div>
 
@@ -151,6 +191,10 @@ const showComments = ref(true)
 const newComment = ref('')
 const comments = ref([])
 const loading = ref(false)
+const threads = ref([])  // Each thread: { id, page, x, y, comments: [...] }
+
+const activeThreadId = ref(null)
+
 
 // Computed
 const pages = computed(() => {
@@ -166,7 +210,7 @@ const loadPdf = async () => {
     try {
         loading.value = true
         setTimeout(() => {
-            numPages.value = 10 // Example page count
+            numPages.value = 10
             loading.value = false
         }, 500)
     } catch (error) {
@@ -217,6 +261,65 @@ const downloadPdf = () => {
     link.href = props.pdfSrc
     link.download = 'document.pdf'
     link.click()
+}
+
+const onPdfClick = (e) => {
+    const container = e.currentTarget
+    const rect = container.getBoundingClientRect()
+
+    const x = e.clientX - rect.left
+    const y = e.clientY - rect.top
+
+    // Create a new comment thread
+    const id = Date.now()
+
+    threads.value.push({
+        id,
+        page: page.value,
+        x,
+        y,
+        comments: []
+    })
+
+    activeThreadId.value = id
+}
+
+const toggleThread = (id) => {
+    activeThreadId.value = activeThreadId.value === id ? null : id
+}
+
+const addReply = (thread) => {
+    if (!thread.newReply?.trim()) return
+
+    thread.comments.push({
+        id: Date.now(),
+        text: thread.newReply,
+        time: new Date().toLocaleTimeString()
+    })
+
+    thread.newReply = ""
+
+    console.log("Threads",threads.value);
+}
+
+const getThreadBoxPosition = (t) => {
+    const boxWidth = 260
+    const boxHeight = 200
+
+    let left = t.x + 30
+    let top = t.y - 20
+
+    // Prevent right overflow
+    if (left + boxWidth > window.innerWidth - 100) {
+        left = t.x - boxWidth - 20
+    }
+
+    // Prevent bottom overflow
+    if (top + boxHeight > window.innerHeight - 50) {
+        top = window.innerHeight - boxHeight - 50
+    }
+
+    return { left: left + 'px', top: top + 'px' }
 }
 
 // Initialize
