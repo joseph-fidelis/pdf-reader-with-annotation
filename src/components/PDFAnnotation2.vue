@@ -55,17 +55,17 @@
             <!-- Main PDF viewer -->
             <div class="flex flex-col flex-1 p-5 overflow-auto relative">
 
-                <div class="flex-1 flex justify-center items-start bg-white rounded shadow p-5 overflow-auto relative"
-                    @click="onPdfClick">
-                    <VuePDF :pdf="pdf" :page="page" @loaded="onPageLoaded" class="w-full" fit-parent :scale="1.0"
+                <div class="flex-1 flex justify-center items-start bg-white rounded shadow p-5 overflow-auto relative" 
+                    @mouseup="handleTextSelection" >
+                    <VuePDF :pdf="pdf" :page="page" @loaded="onPageLoaded" class="w-full" fit-parent :scale="1.0" ref="pdfContainer"
                         text-layer :annotation-layer="true" />
                 </div>
 
                 <!-- Thread Marker-->
-                    <!-- <div v-for="t in threads.filter(t => t.page === page)" :key="t.id"
+                     <div v-for="t in threads.filter(t => t.page === page)" :key="t.id"
                         class="absolute w-5 h-5 bg-yellow-400 border border-yellow-600 rounded-full cursor-pointer"
                         :style="{ top: t.y + 'px', left: t.x + 'px' }" @click.stop="toggleThread(t.id)">
-                    </div> -->
+                    </div> 
 
                     <!-- Floating thread box -->
                     <div v-for="t in threads.filter(t => t.page === page)" :key="'thread-' + t.id">
@@ -159,9 +159,10 @@
 
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick} from 'vue'
 import { VuePDF, usePDF } from '@tato30/vue-pdf'
 import '@tato30/vue-pdf/style.css'
+import { annotationEventsHandler } from '@tato30/vue-pdf/src/components/utils/annotations.js'
 
 const { pdf } = usePDF('https://raw.githubusercontent.com/mozilla/pdf.js/ba2edeae/web/compressed.tracemonkey-pldi-09.pdf')
 // Props
@@ -188,7 +189,7 @@ const threads = ref([])  // Each thread: { id, page, x, y, comments: [...] }
 
 const activeThreadId = ref(null)
 
-
+const pdfContainer = ref(null);
 // Computed
 const pages = computed(() => {
     return Array.from({ length: numPages.value }, (_, i) => i + 1)
@@ -200,12 +201,14 @@ const pageComments = computed(() => {
 
 // Methods
 const loadPdf = async () => {
+    
     try {
-        loading.value = true
-        setTimeout(() => {
-            numPages.value = 10
-            loading.value = false
-        }, 0)
+        // loading.value = true
+        // setTimeout(() => {
+        //     numPages.value = 10
+        //     loading.value = false
+        // }, 0)
+        numPages.value = 10
     } catch (error) {
         console.error('Failed to load PDF:', error)
         loading.value = false
@@ -232,20 +235,6 @@ const onPageLoaded = () => {
     console.log(`Page ${page.value} loaded`)
 }
 
-const addComment = () => {
-    if (!newComment.value.trim()) return
-
-    comments.value.push({
-        id: Date.now(),
-        page: page.value,
-        author: 'You',
-        time: new Date().toLocaleTimeString(),
-        text: newComment.value.trim()
-    })
-
-    newComment.value = ''
-}
-
 
 
 const onPdfClick = (e) => {
@@ -267,6 +256,54 @@ const onPdfClick = (e) => {
     })
 
     activeThreadId.value = id
+}
+
+const handleTextSelection = async () => {
+    await nextTick()
+
+    const selection = window.getSelection()
+    if (!selection.rangeCount) return
+
+    const range = selection.getRangeAt(0)
+    const selectedText = selection.toString().trim()
+    if (!selectedText) return
+
+    // Get the VuePDF instance
+    const vuePdfInstance = pdfContainer.value?.$el || pdfContainer.value
+
+    // Find the current page's canvas
+    const canvas = vuePdfInstance?.querySelector(`canvas`)
+    if (!canvas) return
+
+    const canvasRect = canvas.getBoundingClientRect()
+    const selRect = range.getBoundingClientRect()
+
+    const relativeRect = {
+        x: selRect.left - canvasRect.left,
+        y: selRect.top - canvasRect.top,
+        width: selRect.width,
+        height: selRect.height,
+        text: selectedText
+    }
+
+    console.log('Selection:', { selectedText, relativeRect })
+
+    // Create thread at center of selection
+    const centerX = relativeRect.x + relativeRect.width / 2
+    const centerY = relativeRect.y + relativeRect.height / 2
+
+    const newThreadId = Date.now()
+    threads.value.push({
+        id: newThreadId,
+        page: page.value,
+        x: centerX,
+        y: centerY,
+        annotationText: selectedText,
+        comments: []
+    })
+
+    activeThreadId.value = newThreadId
+    selection.removeAllRanges()
 }
 
 const toggleThread = (id) => {
