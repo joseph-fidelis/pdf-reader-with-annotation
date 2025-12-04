@@ -1,122 +1,125 @@
 <template>
     <div class="flex flex-col h-screen w-screen bg-white fixed inset-0 overflow-hidden">
+
         <!-- Top navigation -->
-        <div class="flex justify-between items-center px-5 py-3 bg-white">
-            <div class="flex items-center gap-2">
-                <h2 class="text-black font-semibold text-2xl">Title of Document</h2>
-            </div>
+        <div class="flex justify-between items-center px-5 py-3 bg-white border-b">
+            <h2 class="text-black font-semibold text-2xl">Title of Document</h2>
 
-            <div class="flex items-center gap-2"></div>
-
-            <div class="flex items-center gap-2">
-                <div v-if="pdf"
-                    class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center">
-                    Comments
-                </div>
-                <div v-if="pdf"
-                    class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center">
-                    Reject
-                </div>
-                <div class="px-3 py-1 bg-amber-600 h-11 justify-items-center text-white rounded-lg cursor-pointer flex justify-center items-center"
-                    v-if="pdf">
-                    Approve
-                </div>
+            <div class="flex items-center gap-3">
+                <button v-if="pdf" class="px-4 py-2 bg-amber-600 text-white rounded-lg font-medium">Comments</button>
+                <button v-if="pdf" class="px-4 py-2 bg-red-600 text-white rounded-lg font-medium">Reject</button>
+                <button v-if="pdf" class="px-4 py-2 bg-green-600 text-white rounded-lg font-medium">Approve</button>
             </div>
         </div>
 
         <!-- Main content -->
         <div class="flex flex-1 overflow-hidden">
-            <!-- Thumbnail sidebar -->
-            <div :class="['flex flex-col bg-white transition-all duration-300 thumbnail-container',
-                uiState.showThumbnails ? 'w-48' : 'w-10'
-            ]">
-                <div class="flex justify-between items-center px-3 py-3 text-black">
-                    <h3 class="text-lg font-bold" v-show="uiState.showThumbnails">Pages</h3>
-                </div>
 
-                <div v-if="uiState.showThumbnails" class="flex-1 overflow-y-auto p-2">
-                    <PdfThumbnail v-for="pageNum in pages" :key="pageNum" :page-num="pageNum" :pdfSrc="pdf"
-                        :is-active="pageNum === pdfState.page" @click="goToPage(pageNum)" />
+            <!-- Thumbnail sidebar -->
+            <div
+                :class="['flex flex-col bg-gray-50 border-r transition-all duration-300', showThumbnails ? 'w-40' : 'w-12']">
+                <div class="p-3  font-bold text-lg text-black">Pages</div>
+                <div v-if="showThumbnails" class="flex-1 overflow-y-auto p-3 space-y-3">
+                    <div v-for="n in totalPages" :key="n" @click="goToPage(n)" :class="['relative cursor-pointer rounded-lg overflow-hidden border-2 transition-all',
+                        page === n ? 'border-amber-600 shadow-lg' : 'border-transparent hover:border-gray-300']">
+                        <VuePDF :pdf="pdf" :page="n" :scale="0.2" class="w-full" />
+                        <div class="absolute top-1 left-1 bg-black/70 text-white text-xs px-2 py-1 rounded">{{ n }}
+                        </div>
+                    </div>
                 </div>
             </div>
 
             <!-- Main PDF viewer -->
-            <div class="flex flex-col flex-1 p-5 overflow-auto relative pdf-viewer">
-                <!-- Loading state -->
-                <div v-if="pdfState.loading"
-                    class="absolute inset-0 flex items-center justify-center bg-white bg-opacity-80 z-10">
-                    <div class="text-lg text-gray-600">Loading PDF...</div>
-                </div>
+            <div class="flex-1 flex overflow-hidden relative">
 
-                <!-- PDF container -->
-                <div class="flex-1 flex justify-center items-center bg-white rounded shadow p-5 overflow-auto relative"
-                    @click="handlePdfClick" ref="pdfContainer">
+                <div ref="pdfScrollContainer" class="flex-1 overflow-auto p-8 bg-gray-100 pointer-events-none">
 
-                    <!-- Use a wrapper div for proper sizing -->
-                    <div class="w-full h-full relative">
-                        <VuePDF :pdf="pdf" :page="pdfState.page" @loaded="onPageLoaded" fit-parent :text-layer="true" :scale="1.0"
-                            :annotation-layer="true" class="max-w-full max-h-full" />
-
-                        <!-- Thread markers -->
-                        <!-- <ThreadMarker v-for="thread in pageThreads" :key="thread?.id || 'unknown'" :thread="thread"
-                            :is-active="uiState.activeThreadId === thread?.id" @click="toggleThread(thread?.id)" /> -->
+                    <div class="flex justify-center pointer-events-auto" @mouseup="handleTextSelection">
+                        <VuePDF ref="pdfContainer" :pdf="pdf" :page="page" @loaded="onPageLoaded" class="shadow-2xl"
+                            fit-parent text-layer :highlight-text="highlightText"
+                            :highlight-options="highlightOptions" />
                     </div>
                 </div>
 
-                <!-- Floating thread boxes -->
-                <FloatingThreadBox v-for="thread in pageThreads" v-if="thread && uiState.activeThreadId === thread.id"
-                    :key="'thread-box-' + thread.id" :thread="thread" :position="getThreadBoxPosition(thread)"
-                    @close="uiState.activeThreadId = null" @add-reply="addReply" />
-
-                <!-- Floating Pagination -->
-                <div class="absolute bottom-4 left-1/2 transform -translate-x-1/2 flex justify-center items-center">
-                    <div class="flex flex-row gap-4 items-center">
-                        <!-- Page Navigation -->
-                        <div class="flex flex-row gap-2 backdrop-blur-md bg-white rounded-3xl shadow p-3 z-50 justify-center items-center">
-                            <div @click="goToPreviousPage" :class="[
-                                'px-3 text-black text-2xl rounded-3xl select-none',
-                                pdfState.page > 1 ? 'cursor-pointer hover:bg-gray-100' : 'opacity-50 cursor-not-allowed'
-                            ]">
-                                &lt;
-                            </div>
-
-                            <span class="font-medium text-gray-700">
-                                {{ pdfState.page }}/{{ pdfState.numPages }}
+                <!-- Thread marker dot -->
+                
+               
+                    <div v-for="t in threads.filter(t => t.page === page)" :key="'marker-' + t.id"
+                        class="pointer-events-auto cursor-pointer" >
+                        <div class="absolute w-12 h-12 bg-amber-500 border-4 border-white rounded-full shadow-2xl hover:scale-110 flex items-center justify-center
+                            "@click.stop="toggleThread(t.id)" :style="getThreadBoxPosition(t)">
+                            <div class="rounded-full animate-ping bg-amber-400 opacity-75"></div>
+                            <span class=" text-white text-sm font-bold z-10">
+                                {{ t.comments.length || '0' }}
                             </span>
+                        </div>
+                    </div>
+                
+                
+                <!-- Floating comment thread box -->
+                <div v-for="t in threads.filter(t => t.page === page)" :key="'thread-' + t.id">
+                    <div v-if="activeThreadId === t.id"
+                        class="absolute bg-white shadow-2xl rounded-xl p-4 w-80 border border-gray-200 z-50"
+                        :style="getThreadBoxPosition(t)">
+                        <div class="flex justify-between items-start mb-3">
+                            <h3 class="font-bold text-black">Comment Thread</h3>
+                            <button @click="activeThreadId = null" class="text-red-600 text-xl">&times;</button>
+                        </div>
 
-                            <div @click="goToNextPage" :class="[
-                                'px-3 text-black text-2xl rounded-3xl select-none',
-                                pdfState.page < pdfState.numPages ? 'cursor-pointer hover:bg-gray-100' : 'opacity-50 cursor-not-allowed'
-                            ]">
-                                &gt;
+                        <div class="max-h-64 overflow-y-auto space-y-3 mb-4">
+                            <div v-for="c in t.comments" :key="c.id" class="bg-gray-100 p-3 rounded-lg">
+                                <p class="text-sm text-gray-800">{{ c.text }}</p>
+                                <span class="text-xs text-gray-500">{{ c.time }}</span>
                             </div>
                         </div>
 
-                        <!-- Comment Button -->
-                        <div
-                            class="px-4 py-3 text-black text-lg rounded-3xl cursor-pointer backdrop-blur-lg bg-white shadow p-3 z-50">
-                            Comment
+                        <div class="flex gap-2">
+                            <input v-model="t.newReply" placeholder="Add a reply..."
+                                class="flex-1 border rounded-l-lg px-3 py-2 text-sm text-black" />
+                            <button @click="addReply(t)"
+                                class="bg-amber-600 text-white px-4 rounded-r-lg font-medium">Send</button>
                         </div>
                     </div>
+                </div>
+
+                <!-- Pagination -->
+                <div
+                    class="absolute bottom-6 left-1/2 -translate-x-1/2 bg-white/90 backdrop-blur rounded-full shadow-xl px-4 py-1 flex items-center gap-6 z-50">
+                    <button @click="page > 1 && goToPage(page - 1)" :disabled="page === 1" class="text-2xl select-none"
+                        :class="page > 1 ? 'hover:text-amber-600 cursor-pointer' : 'opacity-40'">
+                        &lt;
+                    </button>
+                    <span class="font-bold text-lg text-black">{{ page }} / {{ totalPages }}</span>
+                    <button @click="page < totalPages && goToPage(page + 1)" :disabled="page === totalPages"
+                        class="text-2xl select-none"
+                        :class="page < totalPages ? 'hover:text-amber-600 cursor-pointer' : 'opacity-40'">
+                        &gt;
+                    </button>
                 </div>
             </div>
 
+
             <!-- Comments sidebar -->
-            <div :class="['flex flex-col border-l transition-all duration-300 comments-sidebar',
-                uiState.showComments ? 'w-64' : 'w-10'
-            ]">
-                <div class="flex justify-between items-center px-4 py-3 text-black">
-                    <h3 class="text-lg font-bold" v-show="uiState.showComments">Comments</h3>
-                    <button @click="toggleComments" class="px-2 py-1 rounded text-xs text-black">
-                        {{ uiState.showComments ? '▶' : '◀' }}
-                    </button>
+            <div
+                :class="['flex flex-col border-l bg-gray-50 transition-all duration-300', showComments ? 'w-64' : 'w-12']">
+                <div class="p-4 border-b font-bold text-lg flex justify-between items-center text-black">
+                    Comments ({{ threads.length }})
+                    <!-- <button @click="showComments = !showComments" class="text-sm">{{ showComments ? 'Hide' : 'Show' }}</button> -->
                 </div>
 
-                <div v-if="uiState.showComments" class="flex flex-col flex-1 p-4">
-                    <!-- Comments list -->
-                    <div class="flex-1 overflow-y-auto space-y-3">
-                        <CommentItem v-for="comment in comments" :key="comment?.id || 'unknown'" :comment="comment"
-                            @click="goToPage(comment?.page || 1)" />
+                <div v-if="showComments" class="flex-1 overflow-y-auto p-4 space-y-4">
+                    <div v-for="thread in threads" :key="thread.id" @click="jumpToThread(thread)"
+                        class="bg-white rounded-lg shadow hover:shadow-lg cursor-pointer transition-shadow p-4 border-l-4 border-amber-500">
+                        <div class="text-sm italic text-amber-800 mb-2">“{{ thread.annotationText }}”</div>
+                        <div class="text-xs text-gray-600 mb-2">Page {{ thread.page }}</div>
+                        <div v-if="thread.comments.length" class="text-sm text-gray-700">
+                            {{ thread.comments[thread.comments.length - 1].text }}
+                        </div>
+                        <div v-else class="text-xs text-gray-400">No replies yet</div>
+                    </div>
+
+                    <div v-if="!threads.length" class="text-center text-gray-500 py-10">
+                        Highlight text to add a comment
                     </div>
                 </div>
             </div>
@@ -125,310 +128,163 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { VuePDF, usePDF } from '@tato30/vue-pdf'
-import PdfThumbnail from './PdfThumbnail.vue'
-import ThreadMarker from './ThreadMarker.vue'
-import FloatingThreadBox from './FloatingThreadBox.vue'
-import CommentItem from './CommentItem.vue'
+import '@tato30/vue-pdf/style.css'
 
-// Props
-const props = defineProps({
-    pdfSrc: {
-        type: String,
-        required: true
-    }
-})
+const { pdf, pages: totalPages } = usePDF('https://raw.githubusercontent.com/mozilla/pdf.js/ba2edeae/web/compressed.tracemonkey-pldi-09.pdf')
 
-// Reactive state
-const pdfState = reactive({
-    page: 1,
-    numPages: 92,
-    loading: false
-})
-
-const uiState = reactive({
-    showThumbnails: true,
-    showComments: true,
-    activeThreadId: null
-})
-
-// Refs
+// State
+const page = ref(1)
+const showThumbnails = ref(true)
+const showComments = ref(true)
+const threads = ref([])
+const activeThreadId = ref(null)
 const pdfContainer = ref(null)
-const comments = ref([])
-
-// Use Map for faster thread lookups
-const threads = ref(new Map())
-
-// PDF loading
-// const pdfUrl = ref(props.pdfSrc || './37342.pdf')
-const pdfUrl = ref(props.pdfSrc || 'https://raw.githubusercontent.com/mozilla/pdf.js/ba2edeae/web/compressed.tracemonkey-pldi-09.pdf')
-const { pdf } = usePDF(pdfUrl)
-
-// Computed properties
-const pages = computed(() =>
-    Array.from({ length: pdfState.numPages || 0 }, (_, i) => i + 1)
-)
-
-const pageThreads = computed(() => {
-    if (!threads.value) return []
-    return Array.from(threads.value.values())
-        .filter(t => t && t.page === pdfState.page)
+const pdfScrollContainer = ref(null)  // <-- important for scroll offset
+const highlightText = ref(null)
+const highlightOptions = ref({
+    completeWords: false,
+    ignoreCase: true,
 })
-
 // Methods
-// const loadPdf = async () => {
-//     try {
-//         pdfState.loading = true
-
-//         // The usePDF composable might load asynchronously
-//         // Wait a moment for it to load
-//         // await new Promise(resolve => setTimeout(resolve, 1000))
-
-//         // Check if pdf.value is available and has page count
-//         if (pdf.value) {
-//             // Try different property names that might contain page count
-//             console.log("PDF_INFO", pdf.value)
-//             const numPages = pdf.value.numPages || 
-//                            pdf.value._pdfInfo?.numPages || 
-//                            pdf.value.__pdfInfo?.numPages ||
-//                            (await pdf.value.getPageCount?.()) || 
-//                            1000
-
-//             pdfState.numPages = numPages
-//         } else {
-//             // Fallback if PDF isn't loaded yet
-//             pdfState.numPages = 1000
-//         }
-
-//         console.log(`PDF page count: ${pdfState.numPages}`)
-
-//         // Initialize with demo data
-
-//     } catch (error) {
-//         console.error('Failed to load PDF:', error)
-//         pdfState.numPages = 1000
-//     } finally {
-//         pdfState.loading = false
-//     }
-// }
-
-const initializeDemoData = () => {
-    // Clear existing data
-    threads.value.clear()
-
-    // Add some demo threads with safe IDs
-    const thread1 = {
-        id: 1,
-        page: 1,
-        x: 100,
-        y: 150,
-        comments: [
-            { id: 101, text: 'This needs review', time: '10:30 AM' }
-        ],
-        newReply: ''
-    }
-
-    const thread2 = {
-        id: 2,
-        page: 2,
-        x: 200,
-        y: 250,
-        comments: [
-            { id: 201, text: 'Check this section', time: '11:45 AM' },
-            { id: 202, text: 'Will do', time: '12:15 PM' }
-        ],
-        newReply: ''
-    }
-
-    threads.value.set(1, thread1)
-    threads.value.set(2, thread2)
-
-    // Add demo comments
-    comments.value = [
-        { id: 1, page: 1, author: 'John', time: '10:30 AM', text: 'Please review the first section' },
-        { id: 2, page: 2, author: 'Jane', time: '11:45 AM', text: 'Check the calculations here' },
-        { id: 3, page: 3, author: 'Mike', time: '1:20 PM', text: 'this is the first' }
-    ]
-}
-
-// Navigation
-const goToPage = (pageNum) => {
-    const pageNumber = parseInt(pageNum)
-    if (!isNaN(pageNumber) && pageNumber >= 1 && pageNumber <= pdfState.numPages) {
-        pdfState.page = pageNumber
-        uiState.activeThreadId = null
+const goToPage = (num) => {
+    if (num >= 1 && num <= totalPages.value) {
+        page.value = num
     }
 }
 
-const goToPreviousPage = () => {
-    if (pdfState.page > 1) {
-        goToPage(pdfState.page - 1)
-    }
+const jumpToThread = (thread) => {
+    goToPage(thread.page)
+    nextTick(() => {
+        activeThreadId.value = thread.id
+        highlightText.value = thread.annotationText;
+        // pdfScrollContainer.value?.scrollTo({ top: thread.y - 200, behavior: 'smooth' })
+    })
 }
 
-const goToNextPage = () => {
-    if (pdfState.page < pdfState.numPages) {
-        goToPage(pdfState.page + 1)
+const handleTextSelection = async () => {
+    await nextTick()
+
+    const selection = window.getSelection()
+    if (!selection.rangeCount) return
+
+    const range = selection.getRangeAt(0)
+    const selectedText = selection.toString().trim()
+    if (!selectedText) return
+
+    const canvas = pdfContainer.value?.$el?.querySelector('canvas')
+    if (!canvas) return
+
+    const canvasRect = canvas.getBoundingClientRect()
+    const selRect = range.getBoundingClientRect()
+
+    const scrollTop = pdfScrollContainer.value?.scrollTop || 0
+    const scrollLeft = pdfScrollContainer.value?.scrollLeft || 0
+
+    const highlightRect = {
+        x: selRect.left - canvasRect.left + scrollLeft,
+        y: selRect.top - canvasRect.top + scrollTop,
+        width: selRect.width,
+        height: selRect.height
     }
-}
 
-// UI controls
-const toggleComments = () => {
-    uiState.showComments = !uiState.showComments
-}
+    const centerX = highlightRect.x + highlightRect.width / 2
+    const centerY = highlightRect.y + highlightRect.height / 2
 
-// Thread management
-const handlePdfClick = (e) => {
-    // Don't create new thread if clicking on existing thread marker
-    if (e.target.classList.contains('thread-marker') ||
-        e.target.closest('.thread-marker')) {
-        return
-    }
-
-    // Don't create thread if clicking on thread box
-    if (e.target.closest('.thread-box')) {
-        return
-    }
-
-    const container = e.currentTarget
-    const rect = container.getBoundingClientRect()
-
-    const x = e.clientX - rect.left
-    const y = e.clientY - rect.top
-
-    createThread(x, y)
-}
-
-const createThread = (x, y) => {
-    const id = Date.now()
-    const thread = {
-        id,
-        page: pdfState.page,
-        x,
-        y,
+    const newThread = {
+        id: Date.now(),
+        page: page.value,
+        x: centerX,
+        y: centerY,
+        highlightRect,
+        annotationText: selectedText,
         comments: [],
         newReply: ''
     }
 
-    threads.value.set(id, thread)
-    uiState.activeThreadId = id
+    threads.value.push(newThread)
+    activeThreadId.value = newThread.id
+    highlightText.value = removeSpecialCharacters(selectedText);
+    selection.removeAllRanges()
 }
 
 const toggleThread = (id) => {
-    console.log("Thread Id", id);
-    uiState.activeThreadId = uiState.activeThreadId === id ? null : id
-
+    activeThreadId.value = activeThreadId.value === id ? null : id
 }
 
-const addReply = (thread, replyText) => {
-    if (!replyText?.trim() || !thread) return
-
-    const updatedThread = {
-        ...thread,
-        comments: [
-            ...(thread.comments || []),
-            {
-                id: Date.now(),
-                text: replyText.trim(),
-                time: new Date().toLocaleTimeString()
-            }
-        ],
-        newReply: ''
-    }
-
-    threads.value.set(thread.id, updatedThread)
+const addReply = (thread) => {
+    if (!thread.newReply?.trim()) return
+    thread.comments.push({
+        id: Date.now(),
+        text: thread.newReply,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    })
+    thread.newReply = ''
 }
 
-const getThreadBoxPosition = (thread) => {
-    const boxWidth = 260
-    const boxHeight = 200
+const getThreadBoxPosition = (t) => {
+  const boxWidth = 360   // a little extra for shadow/padding
+  const boxHeight = 440
+  const margin = 20
 
-    if (!pdfContainer.value || !thread) return { left: '100px', top: '100px' }
+  // Get the scrollable container's current scroll position
+  const scrollContainer = pdfScrollContainer.value
+  if (!scrollContainer) {
+    return { left: '50%', top: '50%' } // fallback
+  }
 
-    const containerRect = pdfContainer.value.getBoundingClientRect()
+  const scrollTop = scrollContainer.scrollTop
+  const scrollLeft = scrollContainer.scrollLeft
 
-    let left = (thread.x || 0) + 30
-    let top = (thread.y || 0) - 20
+  // Convert marker's canvas-relative coordinates (t.x, t.y)
+  // into viewport-relative coordinates (what CSS "left/top" expects)
+  const markerXInViewport = t.x - scrollLeft
+  const markerYInViewport = t.y - scrollTop
 
-    // Prevent right overflow
-    if (left + boxWidth > containerRect.width - 50) {
-        left = (thread.x || 0) - boxWidth - 20
-    }
+  // Start trying to place the box to the bottom-right of the marker
+  let left = markerXInViewport + margin
+  let top  = markerYInViewport + margin
 
-    // Prevent left overflow
-    if (left < 10) {
-        left = 10
-    }
+  // Check if it would overflow right → flip to left side
+  if (left + boxWidth > window.innerWidth - margin) {
+    left = markerXInViewport - boxWidth - margin
+  }
 
-    // Prevent bottom overflow
-    if (top + boxHeight > containerRect.height - 50) {
-        top = containerRect.height - boxHeight - 50
-    }
+  // Check if it would overflow bottom → flip to top side
+  if (top + boxHeight > window.innerHeight - margin) {
+    top = markerYInViewport - boxHeight - margin
+  }
 
-    // Prevent top overflow
-    if (top < 10) {
-        top = 10
-    }
+  // Final safety: never go outside the screen
+  left = Math.max(margin, Math.min(left, window.innerWidth - boxWidth - margin))
+  top  = Math.max(margin, Math.min(top,  window.innerHeight - boxHeight - margin))
 
-    return {
-        left: `${left}px`,
-        top: `${top}px`
-    }
+  return {
+    left: `${left}px`,
+    top:  `${top}px`
+  }
 }
-
 
 const onPageLoaded = () => {
-    console.log(`Page ${pdfState.page} loaded`)
+    console.log('Page loaded:', page.value)
+}
+const removeSpecialCharacters = (str) => {
+    if (!str || typeof str !== 'string') return str || ''
+    
+    // Remove all characters except:
+    // - A-Z (uppercase)
+    // - a-z (lowercase)
+    // - 0-9 (digits)
+    // - Spaces
+    return str.replace(/[^A-Za-z0-9\s]/g, '')
 }
 
-// Lifecycle
 onMounted(() => {
-    initializeDemoData()
+
+    // totalPages is reactive from usePDF
+    watch(totalPages, (val) => console.log('Total pages:', val))
 })
 
-// Watchers
-watch(() => pdfState.page, (newPage) => {
-    // Reset active thread when page changes
-    uiState.activeThreadId = null
-})
+
 </script>
-
-<style scoped>
-.thumbnail-container {
-    contain: layout style paint;
-}
-
-.pdf-viewer {
-    contain: content;
-}
-
-.comments-sidebar {
-    contain: layout;
-}
-
-/* Thread marker styles */
-.thread-marker {
-    position: absolute;
-    width: 20px;
-    height: 20px;
-    background-color: #fbbf24;
-    border: 2px solid #d97706;
-    border-radius: 50%;
-    cursor: pointer;
-    transform: translate(-50%, -50%);
-    transition: transform 0.2s, box-shadow 0.2s;
-    z-index: 10;
-}
-
-.thread-marker:hover {
-    transform: translate(-50%, -50%) scale(1.2);
-    box-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
-}
-
-.thread-marker.active {
-    background-color: #f59e0b;
-    border-color: #b45309;
-    box-shadow: 0 0 15px rgba(245, 158, 11, 0.7);
-}
-</style>
